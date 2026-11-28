@@ -121,7 +121,7 @@ ES = {
     "Morceau précédent (ou début du morceau)": "Canción anterior (o inicio de la canción)", "Morceau suivant": "Canción siguiente",
     "Précédent (à distance)": "Anterior (a distancia)", "Lecture / pause (à distance)": "Reproducir / pausa (a distancia)",
     "Suivant (à distance)": "Siguiente (a distancia)", "Volume (à distance)": "Volumen (a distancia)", "À suivre": "A continuación",
-    "Vider la file": "Vaciar la cola", "⏭ Passer l’intro": "⏭ Saltar intro", "📍 Fin de l’intro ici": "📍 Fin de la intro aquí",
+    "Vider la file": "Vaciar la cola", "'▶ Ouvert dans '": "'▶ Abierto en '", "' (sur ce PC).'": "' (en este PC).'", "'Impossible d’ouvrir '": "'No se pudo abrir '", "⏭ Passer l’intro": "⏭ Saltar intro", "📍 Fin de l’intro ici": "📍 Fin de la intro aquí",
     "Mémorise la fin du générique pour toute la série": "Guarda el final de la intro para toda la serie",
     "⏭ Épisode suivant dans": "⏭ Siguiente episodio en", "Lire maintenant": "Ver ahora", ">Annuler<": ">Cancelar<",
     "Remplit la file avec cet artiste, sans fin": "Llena la cola con este artista, sin fin", 'title="Statistiques"': 'title="Estadísticas"', "💬 Chercher des sous-titres": "💬 Buscar subtítulos", "Recherche…": "Buscando…",
@@ -178,7 +178,9 @@ MOTS_ES = {"épisode": "episodio", "épisodes": "episodios", "vu": "visto", "vus
            "Un profil enfant ne voit que les films et séries Animation, Familial ou Enfants (selon TMDB/iTunes) ; il faut le code parental pour en sortir.":
                "Un perfil infantil solo ve películas y series de Animación, Familia o Infantil (según TMDB/iTunes); hace falta el código parental para salir.",
            "Code parental incorrect": "Código parental incorrecto", "Il faut un code parental de 4 caractères ou plus": "Hace falta un código parental de 4 caracteres o más",
-           "Code parental :": "Código parental:", "Son": "Sonido", "Relance le film.": "Vuelve a abrir la película.",
+           "Code parental :": "Código parental:", "Sur ce PC, ouvrir les films et séries dans": "En este PC, abrir las películas y series con",
+           "(plein écran, à la bonne position ; la télécommande du téléphone le pilote ; la TV et le téléphone gardent le navigateur).":
+               "(pantalla completa, en el punto donde lo dejaste; el mando del teléfono lo controla; la tele y el teléfono siguen con el navegador).", "Son": "Sonido", "Relance le film.": "Vuelve a abrir la película.",
            "Son compatible : à cocher si le son des films est haché ou « robotique » dans le navigateur alors qu’il est normal dans VLC et sur YouTube (Windows).":
                "Sonido compatible: márcalo si el sonido de las películas se oye entrecortado o «robótico» en el navegador pero normal en VLC y YouTube (Windows).", "Autres vidéos": "Otros vídeos", "formations, WhatsApp…": "formaciones, WhatsApp…",
            "C’est un film": "Es una película", "Ce n’est pas un film": "No es una película", "Lecture": "Reproducir", "📺 Séries": "📺 Series",
@@ -464,14 +466,14 @@ def trouver_lecteur(force=None):
     return next((c for c in candidats if c and Path(c).is_file()), None)
 
 
-def commande_externe(lecteur, fichier, t, piste, ipc=None, http=None):
+def commande_externe(lecteur, fichier, t, piste, ipc=None, http=None, ampli=True):
     """Ligne de commande du lecteur externe : plein écran, à la bonne position, bonne piste audio, son envoyé
     tel quel (Dolby / DTS) à l'ampli par HDMI ou S/PDIF, qui le décode lui-même."""
     fichier = str(Path(fichier).resolve())
     if "mpv" in Path(lecteur).stem.lower():
-        return [lecteur, "--fs", f"--start={t:.0f}", f"--aid={piste + 1}", "--audio-spdif=ac3,eac3,dts,dts-hd,truehd",
+        return [lecteur, "--fs", f"--start={t:.0f}", f"--aid={piste + 1}", *(["--audio-spdif=ac3,eac3,dts,dts-hd,truehd"] if ampli else []),
                 *([f"--input-ipc-server={ipc}"] if ipc else []), "--", fichier]
-    sortie = ["--mmdevice-passthrough=2"] if os.name == "nt" else ["--spdif"]  # VLC Windows : 2 = HDMI
+    sortie = [] if not ampli else ["--mmdevice-passthrough=2"] if os.name == "nt" else ["--spdif"]  # VLC Windows : 2 = HDMI
     pilotage = ["--extraintf=http", "--http-host=127.0.0.1", f"--http-port={http[0]}", f"--http-password={http[1]}"] if http else []
     langue = ["--language=en"] if os.name == "nt" and http else []  # noms des pistes en anglais (lus par etat_vlc)
     return [lecteur, "--fullscreen", f"--start-time={t:.0f}", f"--audio-track={piste}", *sortie, *pilotage, *langue,
@@ -780,6 +782,25 @@ def fermer_pilote():
         proc.wait(timeout=5)
     except (OSError, subprocess.TimeoutExpired):
         pass
+
+
+def suivre_pilote(proc, profil, kind, i, pas=5):
+    """Film regardé dans mpv/VLC : position et « déjà vu » enregistrés comme dans le navigateur (reprise, accueil)."""
+    ACTUEL.profil = profil
+    nom = Path(LIB[kind][i][2]).name
+    while proc.poll() is None:
+        time.sleep(pas)
+        if PILOTE.get("proc") is not proc or proc.poll() is not None:
+            break
+        try:
+            e = etat_pilote()
+        except (OSError, ValueError, KeyError):
+            continue
+        if e.get("d", 0) > 0 and e.get("t", 0) > 1:
+            with VERROU:
+                suivi_p = S()
+                suivi_p[nom] = {**maj_suivi(suivi_p.get(nom, {}), {"t": e["t"], "d": e["d"]}), "quand": time.time()}
+                fichier_suivi(profil).write_text(json.dumps(suivi_p, ensure_ascii=False), "utf-8")
 
 
 def pilote_actif():
@@ -1380,7 +1401,12 @@ def ip_tailscale():
 
 def html_son():
     coche = " checked" if son_compatible() else ""
-    return (f'<h3>🔊 {tr("Son")}</h3><label><input type="checkbox" id="sc"{coche}> {tr("Son compatible : à cocher si le son des films est haché ou « robotique » dans le navigateur alors qu’il est normal dans VLC et sur YouTube (Windows).")}</label> <small id="sc_etat"></small>'
+    lecteur = Path(LECTEUR[0]).stem if LECTEUR[0] else ""
+    vlc = "" if not lecteur else (
+        f'<p><label><input type="checkbox" id="va"{" checked" if CFG.get("vlc_auto") else ""}> {tr("Sur ce PC, ouvrir les films et séries dans")} {html.escape(lecteur)} '
+        f'{tr("(plein écran, à la bonne position ; la télécommande du téléphone le pilote ; la TV et le téléphone gardent le navigateur).")}</label> <small id="va_etat"></small></p>'
+        """<script>va.onchange=async()=>{const r=await fetch('/vlc-auto',{method:'POST',body:va.checked?'1':'0'});va_etat.textContent=r.ok?'✔':'✖ '+r.status}</script>""")
+    return vlc + (f'<h3>🔊 {tr("Son")}</h3><label><input type="checkbox" id="sc"{coche}> {tr("Son compatible : à cocher si le son des films est haché ou « robotique » dans le navigateur alors qu’il est normal dans VLC et sur YouTube (Windows).")}</label> <small id="sc_etat"></small>'
             """<script>sc.onchange=async()=>{const r=await fetch('/son-compatible',{method:'POST',body:sc.checked?'1':'0'});"""
             f"""sc_etat.textContent=r.ok?'✔ {tr("Relance le film.")}':'✖ '+r.status}}</script>""")
 
@@ -2470,7 +2496,8 @@ class Handler(BaseHTTPRequestHandler):
         body = (body.replace("{grid}", "grid" if grid else "").replace("{player}", player).replace("{intro}", intro)
                 .replace("{items}", items).replace("{kind}", kind).replace("{pied}", pied)
                 .replace("{ampli}", Path(LECTEUR[0]).stem if LECTEUR[0] else "").replace("{cast}", "1" if RESEAU[0] else "").replace("{ffmpeg}", "1" if FFMPEG and FFPROBE else "")
-                .replace("{osub}", "1" if CFG.get("opensubtitles") else "")).encode()
+                .replace("{osub}", "1" if CFG.get("opensubtitles") else "")
+                .replace("{vlcauto}", Path(LECTEUR[0]).stem if CFG.get("vlc_auto") and LECTEUR[0] and self.client_address[0] in ("127.0.0.1", "::1") else "")).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -2596,7 +2623,9 @@ document.getElementById('lg').onclick=async()=>{await fetch('/langue',{method:'P
             try:
                 if n > 2000:
                     raise ValueError("trop gros")
-                kind, i, fichier, t, piste = valider_externe(json.loads(self.rfile.read(n)))
+                data = json.loads(self.rfile.read(n))
+                kind, i, fichier, t, piste = valider_externe(data)
+                ampli = data.get("ampli", True) is not False  # « films dans VLC » : son décodé par VLC (haut-parleurs du PC)
                 if not permis(kind, i):
                     return self.send_error(403)
                 est_mpv = "mpv" in Path(LECTEUR[0]).stem.lower()
@@ -2607,7 +2636,7 @@ document.getElementById('lg').onclick=async()=>{await fetch('/langue',{method:'P
                     with socket.socket() as so:
                         so.bind(("127.0.0.1", 0))
                         http = (so.getsockname()[1], __import__("secrets").token_urlsafe(16))
-                proc = subprocess.Popen(commande_externe(LECTEUR[0], fichier, t, piste, MPV_IPC if est_mpv else None, http),
+                proc = subprocess.Popen(commande_externe(LECTEUR[0], fichier, t, piste, MPV_IPC if est_mpv else None, http, ampli),
                                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                         env={**os.environ, "LANGUAGE": "en", "LC_ALL": "C"} if http and os.name != "nt" else None,
                                         start_new_session=os.name != "nt")  # groupe à part : fermé en entier (lanceurs snap/flatpak)
@@ -2615,6 +2644,7 @@ document.getElementById('lg').onclick=async()=>{await fetch('/langue',{method:'P
                 PILOTE.update(type="mpv" if est_mpv else "vlc", proc=proc, kind=kind, id=i, titre=titre_lib(kind, i), aui=piste)
                 if http:
                     PILOTE.update(port=http[0], mdp=http[1])
+                threading.Thread(target=suivre_pilote, args=(proc, profil_actif(), kind, i), daemon=True).start()
             except (ValueError, KeyError, TypeError) as e:
                 return self.send_error(400, str(e))
             except OSError as e:
@@ -2687,6 +2717,17 @@ document.getElementById('lg').onclick=async()=>{await fetch('/langue',{method:'P
                 print(f"⚠ OpenSubtitles : {e}")
                 return self.send_error(502)
             return self.send_bytes(json.dumps({"nom": nom}, ensure_ascii=False).encode(), "application/json")
+        if urlparse(self.path).path == "/vlc-auto":  # case « Films dans VLC sur ce PC » (page diagnostic)
+            n = int(self.headers.get("Content-Length") or 0)
+            if not self.admin():
+                return self.send_error(403)
+            actif = self.rfile.read(min(n, 10)).strip() == b"1"
+            with VERROU:
+                cfg = json.loads(CONFIG.read_text("utf-8")) if CONFIG.exists() else {}
+                cfg["vlc_auto"] = CFG["vlc_auto"] = actif
+                CONFIG.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), "utf-8")
+            self.send_response(204)
+            return self.end_headers()
         if urlparse(self.path).path == "/son-compatible":  # case « Son compatible » (page diagnostic)
             n = int(self.headers.get("Content-Length") or 0)
             if not self.admin():

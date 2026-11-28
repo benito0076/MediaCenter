@@ -1,6 +1,6 @@
 """python test_mediacenter.py"""
 from mediacenter import nettoyer, choisir, choisir_tmdb, nettoyer_album, pochette_integree, episode, maj_suivi, vers_vtt, lire_texte, sous_titres, nom_sous_titre, nom_piste
-import os, tempfile, time
+import os, sys, tempfile, time
 
 assert nettoyer("Le.Film.2024.1080p.x264-GRP") == ("Le Film", "2024")
 assert nettoyer("Inception (2010) [MULTI] 1080p") == ("Inception", "2010")
@@ -572,4 +572,18 @@ if _sh.which("ffmpeg") and _sh.which("ffprobe"):
 pl = m.playlist_hls(30.016)
 assert pl.count(".ts") == 5 and "#EXTINF:6.016," in pl, pl
 assert m.playlist_hls(31).count(".ts") == 6
+# Films dans VLC : sans passthrough (son décodé par VLC), et progression enregistrée pendant la lecture
+c = m.commande_externe("vlc", "/f/Dune.mkv", 60, 0, ampli=False)
+assert not any("passthrough" in x or x == "--spdif" for x in c) and "--fullscreen" in c
+assert any("passthrough" in x or x == "--spdif" for x in m.commande_externe("vlc", "/f/Dune.mkv", 60, 0))
+import subprocess as _sp2
+with tempfile.TemporaryDirectory() as dd:
+    _f = m.SUIVI_F; m.SUIVI_F = m.Path(dd) / "s.json"
+    _lib = list(m.LIB["films"]); m.LIB["films"][:] = [("Dune", "", "/f/Dune.mkv")]
+    proc = _sp2.Popen([sys.executable, "-c", "import time; time.sleep(1.5)"])
+    m.PILOTE.clear(); m.PILOTE.update(type="vlc", proc=proc)
+    _etat = m.etat_pilote; m.etat_pilote = lambda: {"t": 5500.0, "d": 6000.0}
+    m.suivre_pilote(proc, "", "films", 0, pas=0.2)
+    assert m.SUIVI["Dune.mkv"]["vu"] and _json.loads(m.SUIVI_F.read_text())["Dune.mkv"]["vu"]  # 92 % : vu
+    m.etat_pilote = _etat; m.SUIVI_F = _f; m.LIB["films"][:] = _lib; m.SUIVI.clear(); m.PILOTE.clear()
 print("OK")

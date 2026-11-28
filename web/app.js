@@ -1,5 +1,5 @@
 const p=document.getElementById('p'),lis=[...document.querySelectorAll('li')];let cur=-1;
-const vid='{kind}'!=='musique';let last=0,proprio=false,geste=0;const APPAREIL=(()=>{try{let a=sessionStorage.getItem('appareil');  // même onglet = même appareil, même après rechargement
+const vid='{kind}'!=='musique',VLCAUTO='{vlcauto}';let last=0,proprio=false,geste=0;const APPAREIL=(()=>{try{let a=sessionStorage.getItem('appareil');  // même onglet = même appareil, même après rechargement
  if(!a)sessionStorage.setItem('appareil',a=Math.random().toString(36).slice(2));return a}catch(e){return Math.random().toString(36).slice(2)}})();  // proprio : cet appareil joue (ou a joué) le morceau en cours
 function envoi(l,data){navigator.sendBeacon('/suivi/{kind}/'+l.dataset.id,JSON.stringify(data))}
 function save(){if(!vid){if(cur>=0&&proprio)navigator.sendBeacon('/encours',  // musique : morceau en cours, commun aux appareils
@@ -31,6 +31,9 @@ async function versHls(l,lance){enHls=true;const url='/hls/{kind}/'+l.dataset.id
  lance()}
 function play(i,auto=true){if(i<0||i>=lis.length)return;save();lis.forEach(l=>l.classList.remove('on'));
  cur=i;const l=lis[i];l.classList.add('on');last=+l.dataset.pos||0;
+ if(vid&&VLCAUTO){document.title=dt.textContent=l.dataset.t;window.scrollTo(0,0);  // « Films dans VLC sur ce PC »
+  dr.textContent='▶ '+VLCAUTO+'…';fetch('/externe',{method:'POST',body:JSON.stringify({kind:'{kind}',id:+l.dataset.id,t:last>5?last:0,piste:0,ampli:false})})
+   .then(r=>{dr.textContent=r.ok?'▶ Ouvert dans '+VLCAUTO+' (sur ce PC).':'Impossible d’ouvrir '+VLCAUTO+'.'});return}
  if(vid&&last>5)p.addEventListener('loadedmetadata',()=>p.currentTime=last,{once:true});  // reprise
  const pret=source(l,auto);
  p.querySelectorAll('track').forEach(t=>t.remove());
