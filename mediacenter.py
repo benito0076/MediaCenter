@@ -967,13 +967,79 @@ def playlist_hls(duree, suffixe=""):
     return "\n".join(lignes + ["#EXT-X-ENDLIST", ""])
 
 
-def commande_segment(chemin, k):
-    """ffmpeg : morceau k (H.264 + AAC stéréo, MPEG-TS) avec les horodatages du film entier (avance/retour exacts)."""
+# Conversion à la volée : UN ffmpeg continu par film (depuis le morceau demandé), découpé en morceaux de SEG s.
+# Un ffmpeg par morceau faisait se chevaucher le son de ~37 ms à chaque raccord (encodeur AAC relancé) : son « robotique ».
+# Avance rapide au-delà de ce qui est prêt : ffmpeg est relancé à partir du nouveau morceau.
+HLS_DIR = Path(tempfile.gettempdir()) / "mediacenter_hls"
+CONVS = {}  # chemin -> {"proc", "debut", "dir", "vu"}
+VERROU_CONV = threading.Lock()
+LECTURE_DOSEE = []  # options ffmpeg pour ne pas convertir tout le film d'un coup (si ffmpeg les connaît)
+
+
+def options_debit():
+    if not LECTURE_DOSEE:
+        try:
+            aide = subprocess.run([FFMPEG, "-hide_banner", "-h", "full"], capture_output=True, text=True, errors="replace",
+                                  timeout=20).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            aide = ""
+        # 2× le temps réel après les 60 premières secondes (démarrage et avance rapide restent immédiats)
+        LECTURE_DOSEE.append(["-readrate", "2", "-readrate_initial_burst", "60"] if "readrate_initial_burst" in aide else [])
+    return LECTURE_DOSEE[0]
+
+
+def commande_conversion(chemin, k, dossier):
+    """ffmpeg : film converti (H.264 + AAC stéréo) à partir du morceau k, avec les horodatages du film entier."""
     debut = k * SEG
-    return [FFMPEG, "-v", "error", "-ss", str(debut), "-i", chemin, "-t", str(SEG), "-map", "0:v:0", "-map", "0:a:0?",
+    return [FFMPEG, "-v", "error", *options_debit(), "-ss", str(debut), "-i", chemin, "-map", "0:v:0", "-map", "0:a:0?",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-vf", "scale='min(1920,iw)':-2",
-            "-force_key_frames", "expr:gte(t,0)", "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k",
-            "-output_ts_offset", str(debut), "-muxdelay", "0", "-muxpreload", "0", "-f", "mpegts", "pipe:1"]
+            "-force_key_frames", f"expr:gte(t,n_forced*{SEG})", "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k",
+            "-output_ts_offset", str(debut), "-muxdelay", "0", "-muxpreload", "0",
+            "-f", "hls", "-hls_time", str(SEG), "-hls_list_size", "0", "-start_number", str(k), "-hls_segment_type", "mpegts",
+            "-hls_segment_filename", str(dossier / "%d.ts"), str(dossier / "index.m3u8")]
+
+
+def arreter_conversion(j):
+    j["proc"].kill()
+    j["proc"].wait()
+    shutil.rmtree(j["dir"], ignore_errors=True)
+
+
+def morceau_hls(chemin, k, attente=90):
+    """Fichier du morceau k converti (attend qu'il soit prêt), ou None."""
+    with VERROU_CONV:
+        for c, j in list(CONVS.items()):  # films abandonnés depuis 2 minutes : conversion arrêtée
+            if time.time() - j["vu"] > 120 and c != chemin:
+                arreter_conversion(CONVS.pop(c))
+        j = CONVS.get(chemin)
+        if j:
+            fait = max((int(f.stem) for f in j["dir"].glob("*.ts")), default=j["debut"] - 1)
+            en_cours = j["proc"].poll() is None
+            if k < j["debut"] or (k > fait + 3 and en_cours) or (not en_cours and not (j["dir"] / f"{k}.ts").exists()):
+                arreter_conversion(CONVS.pop(chemin))
+                j = None
+        if not j:
+            dossier = HLS_DIR / f"{hashlib.sha1(chemin.encode()).hexdigest()[:10]}_{k}_{int(time.time() * 1000)}"
+            dossier.mkdir(parents=True, exist_ok=True)
+            proc = subprocess.Popen(commande_conversion(chemin, k, dossier), stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            j = CONVS[chemin] = {"proc": proc, "debut": k, "dir": dossier}
+        j["vu"] = time.time()
+    f, fin = j["dir"] / f"{k}.ts", time.time() + attente
+    while time.time() < fin:
+        termine = j["proc"].poll() is not None
+        if (j["dir"] / f"{k + 1}.ts").exists() or (termine and f.exists()):  # le suivant a commencé : celui-ci est complet
+            for g in j["dir"].glob("*.ts"):  # ménage : on garde les 15 derniers morceaux (retour en arrière)
+                if int(g.stem) < k - 15:
+                    try:
+                        g.unlink()
+                    except OSError:
+                        pass
+            return f
+        if termine:
+            return None
+        time.sleep(0.1)
+    return None
 
 
 # --- Installation des outils (ffmpeg, VLC) par winget, depuis la page, sur le PC seulement ---
@@ -2222,7 +2288,11 @@ class Handler(BaseHTTPRequestHandler):
             k = int(m[4][:-3])
             if k * SEG >= duree:
                 return self.send_error(404)
-            return self.send_segment(commande_segment(chemin, k))
+            f = morceau_hls(chemin, k)
+            try:
+                return self.send_bytes(f.read_bytes() if f else b"", "video/mp2t")
+            except OSError:
+                return self.send_error(404)
         m = re.fullmatch(r"/jassub/((?:worker/|wasm/)?[\w.-]+)", url.path)
         if m:
             f = JASSUB_DIR / m[1]
@@ -2398,22 +2468,6 @@ document.getElementById('lg').onclick=async()=>{await fetch('/langue',{method:'P
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
-
-    def send_segment(self, cmd):
-        """Envoie la sortie de ffmpeg au fur et à mesure ; si le navigateur abandonne (avance rapide), ffmpeg est arrêté."""
-        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        try:
-            self.send_response(200)
-            self.send_header("Content-Type", "video/mp2t")
-            self.cors()
-            self.end_headers()
-            while morceau := proc.stdout.read(65536):
-                self.wfile.write(morceau)
-        except (ConnectionError, BrokenPipeError):
-            pass
-        finally:
-            proc.kill()
-            proc.wait()
 
     def send_bytes(self, data, mime):
         if not data:
@@ -2884,6 +2938,7 @@ def main():
             print(f"⚠ Dossier introuvable : {d}")
 
     charger_etat()
+    shutil.rmtree(HLS_DIR, ignore_errors=True)  # morceaux convertis laissés par une session précédente
     LECTEUR[0] = trouver_lecteur(cfg.get("lecteur_externe"))
     if cfg.get("lecteur_externe") and not LECTEUR[0]:
         print(f"⚠ Lecteur externe introuvable : {cfg['lecteur_externe']}")

@@ -291,8 +291,11 @@ assert [c[2] for c in rangs["📺 Séries"]] == ["Dark", "Lost"]
 for k in ("Dune.mkv", "serie:Lost", "serie:Dark"): m.META.pop(k)
 pl = mediacenter.playlist_hls(15.5)
 assert pl.splitlines()[-1] == "#EXT-X-ENDLIST" and pl.count(".ts") == 3 and "#EXTINF:3.500," in pl, pl
-c = mediacenter.commande_segment("/f.avi", 2)
-assert c[c.index("-ss") + 1] == "12" and c[c.index("-output_ts_offset") + 1] == "12" and c[c.index("-t") + 1] == "6"
+mediacenter.LECTURE_DOSEE[:] = [[]]
+c = mediacenter.commande_conversion("/f.avi", 2, mediacenter.Path("/tmp/x"))
+assert c[c.index("-ss") + 1] == "12" and c[c.index("-output_ts_offset") + 1] == "12" and c[c.index("-start_number") + 1] == "2"
+assert "-t" not in c  # conversion continue : pas un ffmpeg par morceau (son haché aux raccords)
+mediacenter.LECTURE_DOSEE.clear()
 try:
     img = mediacenter.image_icone()
     assert img.size == (64, 64) and img.getpixel((32, 32))[:3] == (255, 255, 255) and img.getpixel((8, 32))[:3] == (229, 9, 20)
@@ -540,4 +543,24 @@ m.AUTRES[os.path.join(os.sep, "x", "Formations", "Vrai.Film.mkv")] = False
 assert not m.est_autre(os.path.join(os.sep, "x", "Formations", "Vrai.Film.mkv"))
 m.AUTRES["/x/Inception.mkv"] = True; assert m.est_autre("/x/Inception.mkv")
 m.AUTRES.clear(); m.TAILLE.clear(); m.DOSSIERS.clear()
+# Conversion à la volée (si ffmpeg est installé) : morceaux continus (son sans chevauchement), avance rapide = relance
+import shutil as _sh, subprocess as _sp, json as _js2
+if _sh.which("ffmpeg") and _sh.which("ffprobe"):
+    with tempfile.TemporaryDirectory() as dd:
+        v = os.path.join(dd, "t.avi")
+        _sp.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25", "-f", "lavfi", "-i",
+                 "sine=f=440:sample_rate=48000", "-t", "240", "-c:v", "mpeg4", "-c:a", "libmp3lame", v], check=True)
+        m.FFMPEG, m.HLS_DIR = _sh.which("ffmpeg"), m.Path(dd) / "hls"
+        def debut_audio(f):
+            p = _js2.loads(_sp.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "packet=pts_time",
+                                    "-of", "json", str(f)], capture_output=True).stdout)["packets"]
+            return float(p[0]["pts_time"]), len(p) * 1024 / 48000
+        a0, d0 = debut_audio(m.morceau_hls(v, 0)); a1, _ = debut_audio(m.morceau_hls(v, 1))
+        assert abs(a0 + d0 - a1) < 0.001, (a0, d0, a1)  # raccord sans trou ni chevauchement
+        j0 = m.CONVS[v]["proc"]
+        f5 = m.morceau_hls(v, 35)  # avance rapide loin devant : nouvelle conversion à partir du morceau 35
+        assert f5 and m.CONVS[v]["debut"] == 35 and j0.poll() is not None
+        assert m.morceau_hls(v, 36) and m.CONVS[v]["debut"] == 35  # la suite vient de la même conversion
+        for j in m.CONVS.values(): m.arreter_conversion(j)
+        m.CONVS.clear()
 print("OK")
