@@ -962,8 +962,9 @@ def playlist_hls(duree, suffixe=""):
     """Liste HLS « à la demande » : tous les morceaux de SEG s sont annoncés, chacun est converti quand on le demande.
     suffixe : « ?mc=… » repris sur chaque morceau (Chromecast, qui n'a pas le cookie du code d'accès)."""
     lignes = ["#EXTM3U", "#EXT-X-VERSION:3", f"#EXT-X-TARGETDURATION:{SEG}", "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-PLAYLIST-TYPE:VOD"]
-    for k in range(max(1, math.ceil(duree / SEG))):
-        lignes += [f"#EXTINF:{min(SEG, duree - k * SEG):.3f},", f"{k}.ts{suffixe}"]
+    n = max(1, math.ceil((duree - 0.1) / SEG))  # reste < 0,1 s (moins d'une image) : ffmpeg ne fait pas de morceau à part
+    for k in range(n):
+        lignes += [f"#EXTINF:{SEG if k < n - 1 else duree - k * SEG:.3f},", f"{k}.ts{suffixe}"]
     return "\n".join(lignes + ["#EXT-X-ENDLIST", ""])
 
 
@@ -974,6 +975,14 @@ HLS_DIR = Path(tempfile.gettempdir()) / "mediacenter_hls"
 CONVS = {}  # chemin -> {"proc", "debut", "dir", "vu"}
 VERROU_CONV = threading.Lock()
 LECTURE_DOSEE = []  # options ffmpeg pour ne pas convertir tout le film d'un coup (si ffmpeg les connaît)
+
+
+def priorite_basse():
+    """Conversions en arrière-plan à basse priorité : le navigateur (et son son) passe toujours avant ffmpeg.
+    Sinon, sur un PC chargé, le son du navigateur « crépite » ou sonne robotique (trous de quelques ms, ~20 par seconde)."""
+    if os.name == "nt":
+        return {"creationflags": 0x00004000}  # BELOW_NORMAL_PRIORITY_CLASS
+    return {"preexec_fn": lambda: os.nice(10)}
 
 
 def options_debit():
@@ -1022,7 +1031,7 @@ def morceau_hls(chemin, k, attente=90):
             dossier = HLS_DIR / f"{hashlib.sha1(chemin.encode()).hexdigest()[:10]}_{k}_{int(time.time() * 1000)}"
             dossier.mkdir(parents=True, exist_ok=True)
             proc = subprocess.Popen(commande_conversion(chemin, k, dossier), stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **priorite_basse())
             j = CONVS[chemin] = {"proc": proc, "debut": k, "dir": dossier}
         j["vu"] = time.time()
     f, fin = j["dir"] / f"{k}.ts", time.time() + attente
@@ -1526,7 +1535,8 @@ def _convertir_audio(chemin, n, sortie):
     try:  # ~150 Mo par piste de film en stéréo, ~300 Mo en 5.1 ; cache limité par nettoyer_cache_audio
         canaux = (pistes_audio(chemin)[n:n + 1] or [{}])[0].get("canaux", 2)
         r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", chemin, "-map", f"0:a:{n}", "-vn", "-c:a", "aac",
-                            *options_conversion(canaux), "-movflags", "+faststart", str(tmp)], capture_output=True, timeout=3600)
+                            *options_conversion(canaux), "-movflags", "+faststart", str(tmp)], capture_output=True, timeout=3600,
+                           **priorite_basse())
         if r.returncode:
             raise OSError(r.stderr.decode(errors="replace")[-200:])
         tmp.replace(sortie)

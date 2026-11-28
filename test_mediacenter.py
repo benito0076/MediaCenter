@@ -563,4 +563,8 @@ if _sh.which("ffmpeg") and _sh.which("ffprobe"):
         assert m.morceau_hls(v, 36) and m.CONVS[v]["debut"] == 35  # la suite vient de la même conversion
         for j in m.CONVS.values(): m.arreter_conversion(j)
         m.CONVS.clear()
+# Liste HLS : pas de morceau final minuscule (ffmpeg ne le produit pas : le navigateur le redemandait sans fin)
+pl = m.playlist_hls(30.016)
+assert pl.count(".ts") == 5 and "#EXTINF:6.016," in pl, pl
+assert m.playlist_hls(31).count(".ts") == 6
 print("OK")
