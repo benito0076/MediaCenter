@@ -5,7 +5,7 @@ Usage :  python mediacenter.py --films "D:\\Films" --series "D:\\Series" --musiq
 Les dossiers sont mémorisés dans mediacenter.json ; ensuite `python mediacenter.py` suffit.
 Affiches et résumés : TMDB si une clé est donnée (--tmdb CLE), sinon iTunes ; gardés dans mediacenter_cache.json.
 """
-import argparse, hashlib, hmac, html, io, json, math, mimetypes, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, webbrowser, zipfile
+import argparse, base64, hashlib, hmac, html, io, json, math, mimetypes, os, re, secrets, shutil, signal, socket, subprocess, sys, tempfile, threading, time, webbrowser, zipfile
 from http.cookies import SimpleCookie
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
@@ -512,7 +512,7 @@ def regler_parental(data):
         raise ValueError("réglages invalides")
     jeton, sel = PARENTAL["jeton"], PARENTAL["sel"]
     if pin:
-        sel = __import__("secrets").token_hex(8)
+        sel = secrets.token_hex(8)
         jeton = jeton_pin(pin, sel)
     if enfants and not jeton:
         raise ValueError("choisis un code parental")
@@ -778,7 +778,7 @@ def fermer_pilote():
         if os.name == "nt":
             proc.terminate()
         else:
-            os.killpg(proc.pid, __import__("signal").SIGTERM)
+            os.killpg(proc.pid, signal.SIGTERM)
         proc.wait(timeout=5)
     except (OSError, subprocess.TimeoutExpired):
         pass
@@ -838,7 +838,7 @@ def nom_piste_mpv(p):
 def vlc_http(**params):
     """Interface web de VLC (--extraintf=http, locale au PC, mot de passe tiré au hasard) : envoie un ordre, renvoie l'état."""
     req = Request(f"http://127.0.0.1:{PILOTE['port']}/requests/status.json?" + urlencode(params),
-                  headers={"Authorization": "Basic " + __import__("base64").b64encode(f":{PILOTE['mdp']}".encode()).decode()})
+                  headers={"Authorization": "Basic " + base64.b64encode(f":{PILOTE['mdp']}".encode()).decode()})
     with urlopen(req, timeout=2) as r:
         return json.load(r)
 
@@ -2635,7 +2635,7 @@ document.getElementById('lg').onclick=async()=>{await fetch('/langue',{method:'P
                 if not est_mpv:  # VLC : interface web locale, port libre et mot de passe au hasard
                     with socket.socket() as so:
                         so.bind(("127.0.0.1", 0))
-                        http = (so.getsockname()[1], __import__("secrets").token_urlsafe(16))
+                        http = (so.getsockname()[1], secrets.token_urlsafe(16))
                 proc = subprocess.Popen(commande_externe(LECTEUR[0], fichier, t, piste, MPV_IPC if est_mpv else None, http, ampli),
                                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                         env={**os.environ, "LANGUAGE": "en", "LC_ALL": "C"} if http and os.name != "nt" else None,
@@ -3059,7 +3059,7 @@ def main():
     threading.Thread(target=surveiller_maj, daemon=True).start()
     RESCAN[0] = lambda: scan(dossiers)
     if cfg.get("pin") and cfg["pin"] != "aucun":
-        cfg.setdefault("sel", __import__("secrets").token_hex(8))
+        cfg.setdefault("sel", secrets.token_hex(8))
         CONFIG.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), "utf-8")
         ACCES.update(jeton=jeton_pin(cfg["pin"], cfg["sel"]), sel=cfg["sel"])
     elif a.reseau:

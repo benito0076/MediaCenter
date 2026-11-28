@@ -55,6 +55,8 @@ jobs:
           $page = Invoke-WebRequest http://localhost:8765/ -UseBasicParsing
           $js = Invoke-WebRequest http://localhost:8765/jassub/jassub.js -UseBasicParsing
           $hls = Invoke-WebRequest http://localhost:8765/hlsjs/hls.light.min.js -UseBasicParsing
+          # modules chargés à la demande bien présents dans le .exe (secrets : code parental, PIN, pilotage de VLC)
+          $par = Invoke-WebRequest http://localhost:8765/parental -Method POST -Body '{"enfants":[],"pin":"1234"}' -UseBasicParsing
           $p2 = Start-Process -FilePath dist\MediaCenter.exe -ArgumentList '--hors-ligne','--port','8765','--sans-navigateur' -PassThru -Wait
           $encore = -not $p.HasExited
           # .exe « onefile » = 2 processus (lanceur + Python) : tout arrêter, sinon le serveur reste en fond
@@ -67,6 +69,7 @@ jobs:
           if ($page.Content -notmatch 'Media Center') { throw 'page absente' }
           if ($js.Headers['Content-Type'] -notmatch 'javascript') { throw 'JASSUB absent du .exe' }
           if ($hls.Content.Length -lt 100000) { throw 'hls.js absent du .exe' }
+          if ($par.StatusCode -ne 204) { throw 'module manquant dans le .exe (code parental)' }
           if (-not (Test-Path dist\mediacenter.json)) { throw 'config pas à côté du .exe' }
           "OK : page servie, JASSUB et hls.js embarqués, config à côté du .exe"
       - name: Essai de la mise à jour automatique (téléchargement, remplacement du .exe, relance)

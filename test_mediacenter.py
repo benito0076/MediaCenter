@@ -586,4 +586,7 @@ with tempfile.TemporaryDirectory() as dd:
     m.suivre_pilote(proc, "", "films", 0, pas=0.2)
     assert m.SUIVI["Dune.mkv"]["vu"] and _json.loads(m.SUIVI_F.read_text())["Dune.mkv"]["vu"]  # 92 % : vu
     m.etat_pilote = _etat; m.SUIVI_F = _f; m.LIB["films"][:] = _lib; m.SUIVI.clear(); m.PILOTE.clear()
+# .exe : PyInstaller ne voit pas les __import__("…") : module absent du .exe (« No module named 'secrets' »)
+_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "mediacenter.py"), encoding="utf-8").read()
+assert "__import__(" not in _src, "importer les modules normalement (import x), sinon ils manquent dans le .exe"
 print("OK")
