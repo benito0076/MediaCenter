@@ -178,7 +178,9 @@ MOTS_ES = {"épisode": "episodio", "épisodes": "episodios", "vu": "visto", "vus
            "Un profil enfant ne voit que les films et séries Animation, Familial ou Enfants (selon TMDB/iTunes) ; il faut le code parental pour en sortir.":
                "Un perfil infantil solo ve películas y series de Animación, Familia o Infantil (según TMDB/iTunes); hace falta el código parental para salir.",
            "Code parental incorrect": "Código parental incorrecto", "Il faut un code parental de 4 caractères ou plus": "Hace falta un código parental de 4 caracteres o más",
-           "Code parental :": "Código parental:", "Autres vidéos": "Otros vídeos", "formations, WhatsApp…": "formaciones, WhatsApp…",
+           "Code parental :": "Código parental:", "Son": "Sonido", "Relance le film.": "Vuelve a abrir la película.",
+           "Son compatible : à cocher si le son des films est haché ou « robotique » dans le navigateur alors qu’il est normal dans VLC et sur YouTube (Windows).":
+               "Sonido compatible: márcalo si el sonido de las películas se oye entrecortado o «robótico» en el navegador pero normal en VLC y YouTube (Windows).", "Autres vidéos": "Otros vídeos", "formations, WhatsApp…": "formaciones, WhatsApp…",
            "C’est un film": "Es una película", "Ce n’est pas un film": "No es una película", "Lecture": "Reproducir", "📺 Séries": "📺 Series",
            "Analyse des dossiers en cours… la bibliothèque se remplit (actualise la page dans un moment).":
                "Analizando las carpetas… la biblioteca se está llenando (recarga la página en un momento).", "recherche en cours": "buscando", "dernière erreur": "último error",
@@ -449,7 +451,8 @@ def pistes_audio(chemin):
             flux = []
         AUDIOS[chemin] = [{"nom": f"{k + 1}. " + nom_piste(f, "Piste")
                                   + f" ({f.get('codec_name', '?')}{', ' + nom_canaux(f.get('channels', 2)) if f.get('channels', 2) > 2 else ''})",
-                           "convertir": f.get("codec_name") in NON_LU, "canaux": f.get("channels", 2)} for k, f in enumerate(flux)]
+                           "convertir": f.get("codec_name") in NON_LU or (son_compatible() and f.get("codec_name") == "aac"),
+                           "canaux": f.get("channels", 2)} for k, f in enumerate(flux)]
     return AUDIOS[chemin]
 
 
@@ -1002,7 +1005,8 @@ def commande_conversion(chemin, k, dossier):
     debut = k * SEG
     return [FFMPEG, "-v", "error", *options_debit(), "-ss", str(debut), "-i", chemin, "-map", "0:v:0", "-map", "0:a:0?",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-vf", "scale='min(1920,iw)':-2",
-            "-force_key_frames", f"expr:gte(t,n_forced*{SEG})", "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k",
+            "-force_key_frames", f"expr:gte(t,n_forced*{SEG})",
+            *(["-c:a", "libmp3lame", "-b:a", "192k"] if son_compatible() else ["-c:a", "aac", "-b:a", "160k"]), "-ac", "2", "-ar", "48000",
             "-output_ts_offset", str(debut), "-muxdelay", "0", "-muxpreload", "0",
             "-f", "hls", "-hls_time", str(SEG), "-hls_list_size", "0", "-start_number", str(k), "-hls_segment_type", "mpegts",
             "-hls_segment_filename", str(dossier / "%d.ts"), str(dossier / "index.m3u8")]
@@ -1303,7 +1307,7 @@ def html_diagnostic(sur_le_pc):
         """<script>imp.onchange=async()=>{const r=await fetch('/restaurer',{method:'POST',body:imp.files[0]});"""
         f"""imp_etat.textContent=r.ok?'{tr("Restauré. Redémarre le Media Center si tu as changé de dossiers ou de code.")}'"""
         f""":'{tr("Fichier refusé")} ('+r.status+')'}}</script>""")
-    return f'{bandeau_maj() if sur_le_pc else ""}<h2>🩺 {tr("Diagnostic")}</h2><table id="diag">{lignes}</table>{sauvegarde}{html_dossiers() + html_tmdb() + html_parental() + html_osub() if sur_le_pc else ""}'
+    return f'{bandeau_maj() if sur_le_pc else ""}<h2>🩺 {tr("Diagnostic")}</h2><table id="diag">{lignes}</table>{sauvegarde}{html_dossiers() + html_son() + html_tmdb() + html_parental() + html_osub() if sur_le_pc else ""}'
 
 
 def html_dossiers():
@@ -1372,6 +1376,13 @@ def ip_tailscale():
         return r.stdout.split()[0] if r.returncode == 0 and r.stdout.strip() else ""
     except (OSError, subprocess.SubprocessError):
         return ""
+
+
+def html_son():
+    coche = " checked" if son_compatible() else ""
+    return (f'<h3>🔊 {tr("Son")}</h3><label><input type="checkbox" id="sc"{coche}> {tr("Son compatible : à cocher si le son des films est haché ou « robotique » dans le navigateur alors qu’il est normal dans VLC et sur YouTube (Windows).")}</label> <small id="sc_etat"></small>'
+            """<script>sc.onchange=async()=>{const r=await fetch('/son-compatible',{method:'POST',body:sc.checked?'1':'0'});"""
+            f"""sc_etat.textContent=r.ok?'✔ {tr("Relance le film.")}':'✖ '+r.status}}</script>""")
 
 
 def html_tmdb():
@@ -1462,12 +1473,21 @@ def nom_canaux(n):
     return {3: "2.1", 4: "4.0", 5: "5.0", 6: "5.1", 7: "6.1", 8: "7.1"}.get(n, f"{n} canaux")
 
 
+def son_compatible():
+    """Réglage « Son compatible » : certains Windows décodent mal l'AAC dans Chrome/Edge (son haché, « robotique »)
+    alors que VLC et YouTube sont normaux. On évite alors l'AAC : MP3 pour la conversion à la volée, Opus pour les pistes."""
+    return bool(CFG.get("son_compatible"))
+
+
 def options_conversion(canaux):
     """AAC pour le navigateur : le surround est gardé (jusqu'au 5.1 ; le 6.1/7.1 est ramené en 5.1), sinon stéréo.
     Le navigateur repasse lui-même en stéréo si l'ordinateur n'a que 2 haut-parleurs."""
+    if son_compatible():  # Opus (décodé par le navigateur lui-même, comme sur YouTube), dans le même .m4a
+        return (["-c:a", "libopus", "-ac", "6", "-mapping_family", "1", "-b:a", "384k"] if canaux > 2
+                else ["-c:a", "libopus", "-ac", "2", "-b:a", "160k"])
     if canaux > 2:
-        return ["-ac", "6" if canaux >= 6 else str(canaux), "-b:a", "384k"]
-    return ["-ac", "2", "-b:a", "192k"]
+        return ["-c:a", "aac", "-ac", "6" if canaux >= 6 else str(canaux), "-b:a", "384k"]
+    return ["-c:a", "aac", "-ac", "2", "-b:a", "192k"]
 
 
 def nettoyer_cache_audio(limite, demarrage=False, garder=None):
@@ -1509,7 +1529,8 @@ def vider_cache_audio():
 
 def fichier_audio(chemin, n):
     # « surround » : les anciennes conversions stéréo ne sont pas réutilisées (le nettoyage auto les supprimera)
-    return AUDIO_DIR / (hashlib.sha1(f"{chemin}|{n}|surround".encode()).hexdigest()[:16] + ".m4a")
+    variante = "opus" if son_compatible() else "surround"
+    return AUDIO_DIR / (hashlib.sha1(f"{chemin}|{n}|{variante}".encode()).hexdigest()[:16] + ".m4a")
 
 
 def extraire_audio(chemin, n):
@@ -1534,8 +1555,8 @@ def _convertir_audio(chemin, n, sortie):
     tmp = sortie.with_suffix(".tmp.m4a")
     try:  # ~150 Mo par piste de film en stéréo, ~300 Mo en 5.1 ; cache limité par nettoyer_cache_audio
         canaux = (pistes_audio(chemin)[n:n + 1] or [{}])[0].get("canaux", 2)
-        r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", chemin, "-map", f"0:a:{n}", "-vn", "-c:a", "aac",
-                            *options_conversion(canaux), "-movflags", "+faststart", str(tmp)], capture_output=True, timeout=3600,
+        r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", chemin, "-map", f"0:a:{n}", "-vn",
+                            *options_conversion(canaux), "-movflags", "+faststart", "-f", "mp4", str(tmp)], capture_output=True, timeout=3600,
                            **priorite_basse())
         if r.returncode:
             raise OSError(r.stderr.decode(errors="replace")[-200:])
@@ -2666,6 +2687,22 @@ document.getElementById('lg').onclick=async()=>{await fetch('/langue',{method:'P
                 print(f"⚠ OpenSubtitles : {e}")
                 return self.send_error(502)
             return self.send_bytes(json.dumps({"nom": nom}, ensure_ascii=False).encode(), "application/json")
+        if urlparse(self.path).path == "/son-compatible":  # case « Son compatible » (page diagnostic)
+            n = int(self.headers.get("Content-Length") or 0)
+            if not self.admin():
+                return self.send_error(403)
+            actif = self.rfile.read(min(n, 10)).strip() == b"1"
+            with VERROU:
+                cfg = json.loads(CONFIG.read_text("utf-8")) if CONFIG.exists() else {}
+                cfg["son_compatible"] = CFG["son_compatible"] = actif
+                CONFIG.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), "utf-8")
+                AUDIOS.clear()  # pistes à revoir (AAC à convertir ou non)
+            with VERROU_CONV:
+                for j in CONVS.values():
+                    arreter_conversion(j)
+                CONVS.clear()
+            self.send_response(204)
+            return self.end_headers()
         if urlparse(self.path).path == "/tmdb":  # clé TMDB (page diagnostic) : enregistrée, puis affiches recherchées
             n = int(self.headers.get("Content-Length") or 0)
             if not self.admin():
