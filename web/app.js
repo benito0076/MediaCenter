@@ -32,8 +32,11 @@ async function versHls(l,lance){enHls=true;const url='/hls/{kind}/'+l.dataset.id
 function play(i,auto=true){if(i<0||i>=lis.length)return;save();lis.forEach(l=>l.classList.remove('on'));
  cur=i;const l=lis[i];l.classList.add('on');last=+l.dataset.pos||0;
  if(vid&&VLCAUTO){document.title=dt.textContent=l.dataset.t;window.scrollTo(0,0);  // « Films dans VLC sur ce PC »
-  dr.textContent='▶ '+VLCAUTO+'…';fetch('/externe',{method:'POST',body:JSON.stringify({kind:'{kind}',id:+l.dataset.id,t:last>5?last:0,piste:0,ampli:false})})
-   .then(r=>{dr.textContent=r.ok?'▶ Ouvert dans '+VLCAUTO+' (sur ce PC).':'Impossible d’ouvrir '+VLCAUTO+'.'});return}
+  dr.textContent='▶ '+VLCAUTO+'…';const arret=new AbortController(),minuterie=setTimeout(()=>arret.abort(),15000);
+  fetch('/externe',{method:'POST',signal:arret.signal,body:JSON.stringify({kind:'{kind}',id:+l.dataset.id,t:last>5?last:0,piste:0,ampli:false})})
+   .then(async r=>{dr.textContent=r.ok?'▶ Ouvert dans '+VLCAUTO+' (sur ce PC).':'Impossible d’ouvrir '+VLCAUTO+' : '+r.status+' '+((await r.text()).match(/<p>Message: ([^<]*)/)||[,''])[1]})
+   .catch(e=>{dr.textContent='Impossible d’ouvrir '+VLCAUTO+' : '+(e.name==='AbortError'?'pas de réponse du Media Center en 15 s':e.message)})
+   .finally(()=>clearTimeout(minuterie));return}
  if(vid&&last>5)p.addEventListener('loadedmetadata',()=>p.currentTime=last,{once:true});  // reprise
  const pret=source(l,auto);
  p.querySelectorAll('track').forEach(t=>t.remove());

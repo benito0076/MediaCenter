@@ -121,7 +121,7 @@ ES = {
     "Morceau précédent (ou début du morceau)": "Canción anterior (o inicio de la canción)", "Morceau suivant": "Canción siguiente",
     "Précédent (à distance)": "Anterior (a distancia)", "Lecture / pause (à distance)": "Reproducir / pausa (a distancia)",
     "Suivant (à distance)": "Siguiente (a distancia)", "Volume (à distance)": "Volumen (a distancia)", "À suivre": "A continuación",
-    "Vider la file": "Vaciar la cola", "'▶ Ouvert dans '": "'▶ Abierto en '", "' (sur ce PC).'": "' (en este PC).'", "'Impossible d’ouvrir '": "'No se pudo abrir '", "⏭ Passer l’intro": "⏭ Saltar intro", "📍 Fin de l’intro ici": "📍 Fin de la intro aquí",
+    "Vider la file": "Vaciar la cola", "'▶ Ouvert dans '": "'▶ Abierto en '", "' (sur ce PC).'": "' (en este PC).'", "'Impossible d’ouvrir '": "'No se pudo abrir '", "'pas de réponse du Media Center en 15 s'": "'el Media Center no respondió en 15 s'", "⏭ Passer l’intro": "⏭ Saltar intro", "📍 Fin de l’intro ici": "📍 Fin de la intro aquí",
     "Mémorise la fin du générique pour toute la série": "Guarda el final de la intro para toda la serie",
     "⏭ Épisode suivant dans": "⏭ Siguiente episodio en", "Lire maintenant": "Ver ahora", ">Annuler<": ">Cancelar<",
     "Remplit la file avec cet artiste, sans fin": "Llena la cola con este artista, sin fin", 'title="Statistiques"': 'title="Estadísticas"', "💬 Chercher des sous-titres": "💬 Buscar subtítulos", "Recherche…": "Buscando…",
@@ -2649,7 +2649,12 @@ document.getElementById('lg').onclick=async()=>{await fetch('/langue',{method:'P
                 return self.send_error(400, str(e))
             except OSError as e:
                 print(f"⚠ Lecteur externe impossible à lancer : {e}")
-                return self.send_error(500)
+                return self.send_error(500, str(e)[:200])
+            except Exception as e:  # jamais de page bloquée sur « vlc… » : l'erreur est montrée et notée
+                import traceback
+                traceback.print_exc()
+                return self.send_error(500, f"{type(e).__name__}: {e}"[:200])
+            print(f"Lecteur externe lancé : {Path(LECTEUR[0]).name} — {Path(fichier).name}")
             self.send_response(204)
             return self.end_headers()
         if urlparse(self.path).path == "/maj":  # bouton « Mettre à jour » : sur le PC seulement
