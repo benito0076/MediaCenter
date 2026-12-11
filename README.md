@@ -62,6 +62,9 @@ Les dossiers sont revus **toutes les 5 minutes** : un film, un épisode ou un al
 ## Vidéos que le navigateur ne lit pas (AVI, HEVC/H.265…)
 Avec ffmpeg, elles sont **converties à la volée** par le PC, par morceaux de 6 secondes (HLS) : lecture immédiate, avance/retour n'importe où, sous-titres, reprise et télécommande comme pour les autres. Le PC travaille pendant la lecture (conversion H.264) : prévoir un processeur correct pour du 1080p.
 
+## Projecteur, TV Android, téléphone
+**🩺 Diagnostic → 📡 Projecteur, TV et téléphone** : coche « Accessible depuis les autres appareils du Wi-Fi », choisis un code d'accès, puis **Enregistrer et redémarrer**. La page affiche ensuite l'adresse à ouvrir (`http://192.168.x.x:8765`) dans le navigateur du projecteur ou de la TV (Android : TV Bro, Chrome…), qui se pilote avec les flèches et OK de la télécommande. Au premier lancement réseau, Windows demande d'autoriser MediaCenter : accepte pour les **réseaux privés**.
+
 ## Accès depuis la TV / le téléphone : code d'accès
 `--reseau` rend le Media Center accessible depuis le Wi-Fi (`http://IP-du-PC:8765`). Ajoute **`--pin 1234`** (mémorisé ; `--pin aucun` pour l'enlever) : chaque nouvel appareil demande le code une fois puis s'en souvient ; le PC lui-même n'en demande jamais. 10 codes faux → bloqué 5 minutes.
 

@@ -178,7 +178,12 @@ MOTS_ES = {"épisode": "episodio", "épisodes": "episodios", "vu": "visto", "vus
            "Un profil enfant ne voit que les films et séries Animation, Familial ou Enfants (selon TMDB/iTunes) ; il faut le code parental pour en sortir.":
                "Un perfil infantil solo ve películas y series de Animación, Familia o Infantil (según TMDB/iTunes); hace falta el código parental para salir.",
            "Code parental incorrect": "Código parental incorrecto", "Il faut un code parental de 4 caractères ou plus": "Hace falta un código parental de 4 caracteres o más",
-           "Code parental :": "Código parental:", "Sur ce PC, ouvrir les films et séries dans": "En este PC, abrir las películas y series con",
+           "Code parental :": "Código parental:", "Projecteur, TV et téléphone": "Proyector, tele y teléfono",
+           "Activé : ouvre": "Activado: abre", "dans le navigateur du projecteur, de la TV ou du téléphone (même Wi-Fi).": "en el navegador del proyector, la tele o el teléfono (mismo Wi-Fi).",
+           "Désactivé : seul ce PC peut ouvrir le Media Center.": "Desactivado: solo este PC puede abrir el Media Center.",
+           "Accessible depuis les autres appareils du Wi-Fi": "Accesible desde los otros aparatos del Wi-Fi",
+           "Code d’accès (4 chiffres ou plus, conseillé)": "Código de acceso (4 cifras o más, recomendado)", "Enregistrer et redémarrer": "Guardar y reiniciar",
+           "Enregistré : redémarre le Media Center (icône près de l’horloge → Quitter, puis relance-le).": "Guardado: reinicia el Media Center (icono junto al reloj → Salir, y vuelve a abrirlo).", "Sur ce PC, ouvrir les films et séries dans": "En este PC, abrir las películas y series con",
            "(plein écran, à la bonne position ; la télécommande du téléphone le pilote ; la TV et le téléphone gardent le navigateur).":
                "(pantalla completa, en el punto donde lo dejaste; el mando del teléfono lo controla; la tele y el teléfono siguen con el navegador).", "Son": "Sonido", "Relance le film.": "Vuelve a abrir la película.",
            "Son compatible : à cocher si le son des films est haché ou « robotique » dans le navigateur alors qu’il est normal dans VLC et sur YouTube (Windows).":
@@ -1328,7 +1333,7 @@ def html_diagnostic(sur_le_pc):
         """<script>imp.onchange=async()=>{const r=await fetch('/restaurer',{method:'POST',body:imp.files[0]});"""
         f"""imp_etat.textContent=r.ok?'{tr("Restauré. Redémarre le Media Center si tu as changé de dossiers ou de code.")}'"""
         f""":'{tr("Fichier refusé")} ('+r.status+')'}}</script>""")
-    return f'{bandeau_maj() if sur_le_pc else ""}<h2>🩺 {tr("Diagnostic")}</h2><table id="diag">{lignes}</table>{sauvegarde}{html_dossiers() + html_son() + html_tmdb() + html_parental() + html_osub() if sur_le_pc else ""}'
+    return f'{bandeau_maj() if sur_le_pc else ""}<h2>🩺 {tr("Diagnostic")}</h2><table id="diag">{lignes}</table>{sauvegarde}{html_dossiers() + html_reseau() + html_son() + html_tmdb() + html_parental() + html_osub() if sur_le_pc else ""}'
 
 
 def html_dossiers():
@@ -1397,6 +1402,32 @@ def ip_tailscale():
         return r.stdout.split()[0] if r.returncode == 0 and r.stdout.strip() else ""
     except (OSError, subprocess.SubprocessError):
         return ""
+
+
+def relancer():
+    """Redémarre le .exe (nouveaux réglages réseau) : un petit cmd attend la fermeture puis le relance. False hors .exe."""
+    if not (GELE and os.name == "nt"):
+        return False
+    subprocess.Popen(["cmd", "/c", f'ping -n 4 127.0.0.1 >nul & start "" "{sys.executable}"'], env=env_neuf(),
+                     creationflags=subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    threading.Timer(1, os._exit, [0]).start()  # laisse le temps de répondre à la page
+    return True
+
+
+def html_reseau():
+    adresse = f"http://{ip_lan()}:{PORT[0]}"
+    etat = (f'✅ {tr("Activé : ouvre")} <b>{html.escape(adresse)}</b> {tr("dans le navigateur du projecteur, de la TV ou du téléphone (même Wi-Fi).")}'
+            if RESEAU[0] else tr("Désactivé : seul ce PC peut ouvrir le Media Center."))
+    return (f'<h3>📡 {tr("Projecteur, TV et téléphone")}</h3><p>{etat}</p>'
+            f'<form id="rx"><label><input type="checkbox" id="rx_on"{" checked" if CFG.get("reseau") or RESEAU[0] else ""}> '
+            f'{tr("Accessible depuis les autres appareils du Wi-Fi")}</label><br>'
+            f'<input id="rx_pin" inputmode="numeric" placeholder="{tr("Code d’accès (4 chiffres ou plus, conseillé)")}" autocomplete="off" size="34"> '
+            f'<button class="bt">{tr("Enregistrer et redémarrer")}</button> <small id="rx_etat"></small></form>'
+            """<script>rx.onsubmit=async e=>{e.preventDefault();const r=await fetch('/reseau',{method:'POST',body:JSON.stringify({actif:rx_on.checked,pin:rx_pin.value.trim()})});"""
+            f"""if(!r.ok){{rx_etat.textContent='✖ '+r.status;return}}const j=await r.json();"""
+            f"""rx_etat.textContent=j.relance?'{tr("Redémarrage…")}':'{tr("Enregistré : redémarre le Media Center (icône près de l’horloge → Quitter, puis relance-le).")}';"""
+            """if(j.relance)setTimeout(()=>{const t=setInterval(async()=>{try{await fetch('/');clearInterval(t);location.reload()}catch(x){}},1500)},2500)}</script>""")
 
 
 def html_son():
@@ -2722,6 +2753,24 @@ document.getElementById('lg').onclick=async()=>{await fetch('/langue',{method:'P
                 print(f"⚠ OpenSubtitles : {e}")
                 return self.send_error(502)
             return self.send_bytes(json.dumps({"nom": nom}, ensure_ascii=False).encode(), "application/json")
+        if urlparse(self.path).path == "/reseau":  # {"actif": bool, "pin": "1234" ou ""} : appliqué au redémarrage
+            n = int(self.headers.get("Content-Length") or 0)
+            if not self.admin():
+                return self.send_error(403)
+            try:
+                d = json.loads(self.rfile.read(min(n, 500)))
+                actif, pin = bool(d["actif"]), str(d.get("pin", "")).strip()
+                if pin and not re.fullmatch(r"\d{4,12}", pin):
+                    raise ValueError("code : 4 à 12 chiffres")
+            except (ValueError, KeyError, TypeError, AttributeError):
+                return self.send_error(400)
+            with VERROU:
+                cfg = json.loads(CONFIG.read_text("utf-8")) if CONFIG.exists() else {}
+                cfg["reseau"] = CFG["reseau"] = actif
+                if pin:
+                    cfg["pin"] = pin
+                CONFIG.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), "utf-8")
+            return self.send_bytes(json.dumps({"relance": relancer()}).encode(), "application/json")
         if urlparse(self.path).path == "/vlc-auto":  # case « Films dans VLC sur ce PC » (page diagnostic)
             n = int(self.headers.get("Content-Length") or 0)
             if not self.admin():
@@ -3064,6 +3113,7 @@ def main():
         ACCES.update(jeton=jeton_pin(cfg["pin"], cfg["sel"]), sel=cfg["sel"])
     elif a.reseau:
         print("ℹ Accès réseau sans code : n'importe qui sur ton Wi-Fi peut ouvrir le Media Center. Ajoute --pin 1234 pour en demander un.")
+    a.reseau = a.reseau or bool(cfg.get("reseau"))  # case « Accessible depuis la TV… » de la page diagnostic
     RESEAU[0], PORT[0] = a.reseau, a.port
     host = "0.0.0.0" if a.reseau else "127.0.0.1"
     url = f"http://localhost:{a.port}/"

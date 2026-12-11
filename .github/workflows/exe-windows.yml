@@ -98,6 +98,23 @@ jobs:
           if (Test-Path maj\appli\MediaCenter.new.exe) { throw 'le nouveau .exe n a pas remplacé l ancien' }
           if (-not $ok) { throw 'le Media Center ne s est pas relancé après la mise à jour (ex. « Failed to load Python DLL »)' }
           "OK : mise à jour téléchargée, .exe remplacé, Media Center relancé"
+      - name: Essai de l'accès réseau (case de la page diagnostic, redémarrage automatique du .exe)
+        shell: pwsh
+        run: |
+          Get-Process MediaCenter -ErrorAction SilentlyContinue | Stop-Process -Force
+          New-Item -ItemType Directory -Force reseau\films | Out-Null
+          Copy-Item dist\MediaCenter.exe reseau\MediaCenter.exe
+          '{"films":["films"]}' | Out-File -Encoding ascii reseau\mediacenter.json
+          $p = Start-Process reseau\MediaCenter.exe -WorkingDirectory reseau -ArgumentList '--hors-ligne','--sans-navigateur' -PassThru
+          Start-Sleep 8
+          $r = Invoke-WebRequest http://localhost:8765/reseau -Method POST -Body '{"actif":true,"pin":"2468"}' -UseBasicParsing
+          if ($r.Content -notmatch 'true') { throw 'pas de redémarrage automatique annoncé' }
+          $ok = $false
+          for ($i = 0; $i -lt 20; $i++) { Start-Sleep 2; if (Get-NetTCPConnection -LocalPort 8765 -LocalAddress 0.0.0.0 -State Listen -ErrorAction SilentlyContinue) { $ok = $true; break } }
+          Get-Content reseau\mediacenter.log
+          Get-Process MediaCenter -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not $ok) { throw 'après redémarrage, le Media Center n écoute pas le réseau (0.0.0.0:8765)' }
+          "OK : accès réseau activé depuis la page, .exe redémarré tout seul"
       - uses: actions/upload-artifact@v4
         with:
           name: MediaCenter-windows
