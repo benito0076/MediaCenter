@@ -121,7 +121,7 @@ ES = {
     "Morceau précédent (ou début du morceau)": "Canción anterior (o inicio de la canción)", "Morceau suivant": "Canción siguiente",
     "Précédent (à distance)": "Anterior (a distancia)", "Lecture / pause (à distance)": "Reproducir / pausa (a distancia)",
     "Suivant (à distance)": "Siguiente (a distancia)", "Volume (à distance)": "Volumen (a distancia)", "À suivre": "A continuación",
-    "Vider la file": "Vaciar la cola", "'▶ Ouvert dans '": "'▶ Abierto en '", "' (sur ce PC).'": "' (en este PC).'", "'Impossible d’ouvrir '": "'No se pudo abrir '", "'pas de réponse du Media Center en 15 s'": "'el Media Center no respondió en 15 s'", "⏭ Passer l’intro": "⏭ Saltar intro", "📍 Fin de l’intro ici": "📍 Fin de la intro aquí",
+    "Vider la file": "Vaciar la cola", "'Envoyer au Chromecast'": "'Enviar al Chromecast'", "'▶ Ouvert dans '": "'▶ Abierto en '", "' (sur ce PC).'": "' (en este PC).'", "'Impossible d’ouvrir '": "'No se pudo abrir '", "'pas de réponse du Media Center en 15 s'": "'el Media Center no respondió en 15 s'", "⏭ Passer l’intro": "⏭ Saltar intro", "📍 Fin de l’intro ici": "📍 Fin de la intro aquí",
     "Mémorise la fin du générique pour toute la série": "Guarda el final de la intro para toda la serie",
     "⏭ Épisode suivant dans": "⏭ Siguiente episodio en", "Lire maintenant": "Ver ahora", ">Annuler<": ">Cancelar<",
     "Remplit la file avec cet artiste, sans fin": "Llena la cola con este artista, sin fin", 'title="Statistiques"': 'title="Estadísticas"', "💬 Chercher des sous-titres": "💬 Buscar subtítulos", "Recherche…": "Buscando…",

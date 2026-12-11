@@ -94,3 +94,5 @@ ul.grid li.on img{box-shadow:0 0 0 3px #e50914}
 ul.grid .ap{position:absolute;top:12px;left:12px;background:#000b;border-radius:50%;padding:3px 6px;font-size:13px;opacity:0;cursor:pointer;transition:opacity .2s}
 ul.grid li:hover .ap,ul.grid li:focus-within .ap{opacity:.9}.ap:hover{opacity:1;background:#000}
 @media (max-width:1500px) and (min-width:601px){header>b span{display:none}}
+.cb{cursor:pointer;padding:0 8px;opacity:.6}.cb:hover{opacity:1}ul.grid .cb{position:absolute;top:12px;left:44px;background:#000b;border-radius:50%;padding:3px 6px;font-size:13px;opacity:0;transition:opacity .2s}
+ul.grid li:hover .cb,ul.grid li:focus-within .cb{opacity:.9}

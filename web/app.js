@@ -315,15 +315,21 @@ q.oninput=appliquer;
 if(vid&&'{cast}'&&window.chrome&&isSecureContext){window.__onGCastApiAvailable=ok=>{if(!ok)return;
  const ctx=cast.framework.CastContext.getInstance(),M=chrome.cast.media;
  ctx.setOptions({receiverApplicationId:M.DEFAULT_MEDIA_RECEIVER_APP_ID,autoJoinPolicy:chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED});
- const b=document.getElementById('cast');b.hidden=false;b.onclick=async()=>{if(cur<0)return;
-  try{if(!ctx.getCurrentSession())await ctx.requestSession()}catch(e){return}
-  const l=lis[cur],c=await (await fetch('/cast/{kind}/'+l.dataset.id)).json(),mi=new M.MediaInfo(c.url,c.type);
+ // Envoie une vidéo au Chromecast : celle en cours (position et sous-titre affiché) ou une carte (position enregistrée).
+ async function caster(l){try{if(!ctx.getCurrentSession())await ctx.requestSession()}catch(e){return}
+  const enCours=lis[cur]===l&&p.getAttribute('src'),c=await (await fetch('/cast/{kind}/'+l.dataset.id)).json(),mi=new M.MediaInfo(c.url,c.type);
   if(c.hls){mi.hlsSegmentFormat=M.HlsSegmentFormat.TS;mi.hlsVideoSegmentFormat=M.HlsVideoSegmentFormat.MPEG2_TS}
   mi.metadata=new M.MovieMediaMetadata();mi.metadata.title=l.dataset.t;
-  const pistes=[...p.querySelectorAll('track')];
-  mi.tracks=pistes.map((t,n)=>{const s=new M.Track(n+1,M.TrackType.TEXT);s.trackContentId=c.base+t.getAttribute('src')+c.q;
-   s.trackContentType='text/vtt';s.subtype=M.TextTrackType.SUBTITLES;s.name=t.label;return s});
-  const req=new M.LoadRequest(mi);req.currentTime=p.currentTime||0;
-  const actif=pistes.findIndex(t=>t.track.mode==='showing');if(actif>=0)req.activeTrackIds=[actif+1];
-  try{await ctx.getCurrentSession().loadMedia(req);p.pause()}catch(e){console.warn('Chromecast :',e)}}};
+  let st=[],actif=-1;  // sous-titres : ceux du lecteur, sinon la liste de la vidéo (français de préférence)
+  if(enCours){const pistes=[...p.querySelectorAll('track')];st=pistes.map(x=>({src:x.getAttribute('src'),nom:x.label}));actif=pistes.findIndex(x=>x.track.mode==='showing')}
+  else{try{st=(await (await fetch('/pistes/{kind}/'+l.dataset.id)).json()).map((x,n)=>({src:'/sub/{kind}/'+l.dataset.id+'/'+n,nom:x.nom}))}catch(e){}
+   actif=st.length?Math.max(0,st.findIndex(x=>/fr|vf/i.test(x.nom))):-1}
+  mi.tracks=st.map((x,n)=>{const s=new M.Track(n+1,M.TrackType.TEXT);s.trackContentId=c.base+x.src+c.q;
+   s.trackContentType='text/vtt';s.subtype=M.TextTrackType.SUBTITLES;s.name=x.nom;return s});
+  const req=new M.LoadRequest(mi);req.currentTime=enCours?p.currentTime||0:+l.dataset.pos||0;if(actif>=0)req.activeTrackIds=[actif+1];
+  try{await ctx.getCurrentSession().loadMedia(req);if(enCours)p.pause()}catch(e){console.warn('Chromecast :',e)}}
+ const b=document.getElementById('cast');b.hidden=false;b.onclick=()=>{if(cur>=0)caster(lis[cur])};
+ // 📺 sur chaque film / épisode : envoi direct, sans ouvrir la vidéo ici
+ lis.forEach(l=>{if(l.dataset.href)return;const x=document.createElement('b');x.className='cb';x.textContent='📺';x.title='Envoyer au Chromecast';
+  x.onclick=e=>{e.stopPropagation();caster(l)};l.insertBefore(x,l.querySelector('.ck'))})};
  const s=document.createElement('script');s.src='https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';document.head.append(s)}
