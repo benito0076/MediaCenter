@@ -312,11 +312,19 @@ q.oninput=appliquer;
  if(j!==null){const i=lis.findIndex(l=>l.dataset.id===j);if(i>=0)play(i)}}
 // Chromecast (Chrome sur le PC : page sur http://localhost) : la TV lit directement le fichier depuis le PC.
 // Il faut --reseau (sinon le Chromecast ne peut pas joindre le PC) ; formats non lus par le Chromecast : conversion HLS.
-if(vid&&'{cast}'&&window.chrome&&isSecureContext){window.__onGCastApiAvailable=ok=>{if(!ok)return;
+// 📺 sur chaque film / épisode (sur le PC) : toujours visible ; s'il manque quelque chose, il dit quoi.
+let caster=null,castEtat='attente';
+function raisonCast(){if(!'{cast}')return "Active d'abord l'accès depuis le réseau : 🩺 Diagnostic → 📡 Projecteur, TV et téléphone.";
+ if(!window.chrome||/Edg\//.test(navigator.userAgent))return 'Le Chromecast ne marche qu’avec Google Chrome (pas Edge ni Firefox).';
+ if(!isSecureContext)return 'Ouvre le Media Center dans Chrome à l’adresse http://localhost:8765 (pas l’adresse 192.168…).';
+ return castEtat==='non'?'Chrome ne propose pas le Chromecast sur ce PC.':'Chrome n’a pas encore chargé le Chromecast (internet ?). Réessaie dans quelques secondes.'}
+if(vid&&'{surpc}')lis.forEach(l=>{if(l.dataset.href)return;const x=document.createElement('b');x.className='cb';x.textContent='📺';x.title='Envoyer au Chromecast';
+ x.onclick=e=>{e.stopPropagation();caster?caster(l):alert(raisonCast())};l.insertBefore(x,l.querySelector('.ck'))});
+if(vid&&'{cast}'&&window.chrome&&isSecureContext){window.__onGCastApiAvailable=ok=>{castEtat=ok?'pret':'non';if(!ok)return;
  const ctx=cast.framework.CastContext.getInstance(),M=chrome.cast.media;
  ctx.setOptions({receiverApplicationId:M.DEFAULT_MEDIA_RECEIVER_APP_ID,autoJoinPolicy:chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED});
  // Envoie une vidéo au Chromecast : celle en cours (position et sous-titre affiché) ou une carte (position enregistrée).
- async function caster(l){try{if(!ctx.getCurrentSession())await ctx.requestSession()}catch(e){return}
+ caster=async l=>{try{if(!ctx.getCurrentSession())await ctx.requestSession()}catch(e){return}
   const enCours=lis[cur]===l&&p.getAttribute('src'),c=await (await fetch('/cast/{kind}/'+l.dataset.id)).json(),mi=new M.MediaInfo(c.url,c.type);
   if(c.hls){mi.hlsSegmentFormat=M.HlsSegmentFormat.TS;mi.hlsVideoSegmentFormat=M.HlsVideoSegmentFormat.MPEG2_TS}
   mi.metadata=new M.MovieMediaMetadata();mi.metadata.title=l.dataset.t;
@@ -327,9 +335,7 @@ if(vid&&'{cast}'&&window.chrome&&isSecureContext){window.__onGCastApiAvailable=o
   mi.tracks=st.map((x,n)=>{const s=new M.Track(n+1,M.TrackType.TEXT);s.trackContentId=c.base+x.src+c.q;
    s.trackContentType='text/vtt';s.subtype=M.TextTrackType.SUBTITLES;s.name=x.nom;return s});
   const req=new M.LoadRequest(mi);req.currentTime=enCours?p.currentTime||0:+l.dataset.pos||0;if(actif>=0)req.activeTrackIds=[actif+1];
-  try{await ctx.getCurrentSession().loadMedia(req);if(enCours)p.pause()}catch(e){console.warn('Chromecast :',e)}}
+  try{await ctx.getCurrentSession().loadMedia(req);if(enCours)p.pause()}catch(e){console.warn('Chromecast :',e)}};
  const b=document.getElementById('cast');b.hidden=false;b.onclick=()=>{if(cur>=0)caster(lis[cur])};
- // 📺 sur chaque film / épisode : envoi direct, sans ouvrir la vidéo ici
- lis.forEach(l=>{if(l.dataset.href)return;const x=document.createElement('b');x.className='cb';x.textContent='📺';x.title='Envoyer au Chromecast';
-  x.onclick=e=>{e.stopPropagation();caster(l)};l.insertBefore(x,l.querySelector('.ck'))})};
+};
  const s=document.createElement('script');s.src='https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';document.head.append(s)}

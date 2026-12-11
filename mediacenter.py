@@ -121,7 +121,11 @@ ES = {
     "Morceau précédent (ou début du morceau)": "Canción anterior (o inicio de la canción)", "Morceau suivant": "Canción siguiente",
     "Précédent (à distance)": "Anterior (a distancia)", "Lecture / pause (à distance)": "Reproducir / pausa (a distancia)",
     "Suivant (à distance)": "Siguiente (a distancia)", "Volume (à distance)": "Volumen (a distancia)", "À suivre": "A continuación",
-    "Vider la file": "Vaciar la cola", "'Envoyer au Chromecast'": "'Enviar al Chromecast'", "'▶ Ouvert dans '": "'▶ Abierto en '", "' (sur ce PC).'": "' (en este PC).'", "'Impossible d’ouvrir '": "'No se pudo abrir '", "'pas de réponse du Media Center en 15 s'": "'el Media Center no respondió en 15 s'", "⏭ Passer l’intro": "⏭ Saltar intro", "📍 Fin de l’intro ici": "📍 Fin de la intro aquí",
+    "Vider la file": "Vaciar la cola", "Active d'abord l'accès depuis le réseau : 🩺 Diagnostic → 📡 Projecteur, TV et téléphone.": "Activa primero el acceso desde la red: 🩺 Diagnóstico → 📡 Proyector, tele y teléfono.",
+    "Le Chromecast ne marche qu’avec Google Chrome (pas Edge ni Firefox).": "Chromecast solo funciona con Google Chrome (no con Edge ni Firefox).",
+    "Ouvre le Media Center dans Chrome à l’adresse http://localhost:8765 (pas l’adresse 192.168…).": "Abre el Media Center en Chrome con la dirección http://localhost:8765 (no la 192.168…).",
+    "Chrome ne propose pas le Chromecast sur ce PC.": "Chrome no ofrece Chromecast en este PC.",
+    "Chrome n’a pas encore chargé le Chromecast (internet ?). Réessaie dans quelques secondes.": "Chrome aún no ha cargado Chromecast (¿hay internet?). Vuelve a probar en unos segundos.", "'Envoyer au Chromecast'": "'Enviar al Chromecast'", "'▶ Ouvert dans '": "'▶ Abierto en '", "' (sur ce PC).'": "' (en este PC).'", "'Impossible d’ouvrir '": "'No se pudo abrir '", "'pas de réponse du Media Center en 15 s'": "'el Media Center no respondió en 15 s'", "⏭ Passer l’intro": "⏭ Saltar intro", "📍 Fin de l’intro ici": "📍 Fin de la intro aquí",
     "Mémorise la fin du générique pour toute la série": "Guarda el final de la intro para toda la serie",
     "⏭ Épisode suivant dans": "⏭ Siguiente episodio en", "Lire maintenant": "Ver ahora", ">Annuler<": ">Cancelar<",
     "Remplit la file avec cet artiste, sans fin": "Llena la cola con este artista, sin fin", 'title="Statistiques"': 'title="Estadísticas"', "💬 Chercher des sous-titres": "💬 Buscar subtítulos", "Recherche…": "Buscando…",
@@ -2529,6 +2533,7 @@ class Handler(BaseHTTPRequestHandler):
                 .replace("{items}", items).replace("{kind}", kind).replace("{pied}", pied)
                 .replace("{ampli}", Path(LECTEUR[0]).stem if LECTEUR[0] else "").replace("{cast}", "1" if RESEAU[0] else "").replace("{ffmpeg}", "1" if FFMPEG and FFPROBE else "")
                 .replace("{osub}", "1" if CFG.get("opensubtitles") else "")
+                .replace("{surpc}", "1" if self.client_address[0] in ("127.0.0.1", "::1", ip_lan()) else "")
                 .replace("{vlcauto}", Path(LECTEUR[0]).stem if CFG.get("vlc_auto") and LECTEUR[0] and self.client_address[0] in ("127.0.0.1", "::1") else "")).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
