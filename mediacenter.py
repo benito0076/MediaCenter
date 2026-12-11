@@ -1408,7 +1408,8 @@ def relancer():
     """Redémarre le .exe (nouveaux réglages réseau) : un petit cmd attend la fermeture puis le relance. False hors .exe."""
     if not (GELE and os.name == "nt"):
         return False
-    subprocess.Popen(["cmd", "/c", f'ping -n 4 127.0.0.1 >nul & start "" "{sys.executable}"'], env=env_neuf(),
+    # Chaîne telle quelle (pas une liste) : cmd ne comprend pas les \" que Python ajouterait autour des guillemets
+    subprocess.Popen(f'cmd /c ping -n 4 127.0.0.1 >nul & start "" "{sys.executable}"', env=env_neuf(),
                      creationflags=subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     threading.Timer(1, os._exit, [0]).start()  # laisse le temps de répondre à la page
